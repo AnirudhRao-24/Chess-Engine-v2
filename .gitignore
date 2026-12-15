@@ -1,0 +1,19 @@
+# Compiled Java bytecode and packaged binaries
+out/
+dist/
+*.class
+*.jar
+*.exe
+
+# Benchmark tools, opening books, and match outputs
+bench/
+config.json
+*.pgn
+*.epd
+
+# IDE and OS files
+.vscode/
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
