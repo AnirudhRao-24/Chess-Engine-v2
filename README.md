@@ -1,11 +1,11 @@
 <div align="center">
   <img src="assets/logo.png" alt="Chess v2 Logo" width="140" />
   <h1>Chess v2</h1>
-  <p><strong>A fast, zero-allocation Java UCI chess engine — rated ~2,246 CCRL Blitz Elo (+779 Elo over v1).</strong></p>
+  <p><strong>A fast, zero-allocation Java UCI chess engine — rated ~2,672 CCRL Blitz Elo (+426 Elo over initial v2 / +1,205 over v1).</strong></p>
   <p>
     <img src="https://img.shields.io/badge/Language-Java%2017%2B-orange?style=flat-square" alt="Language" />
     <img src="https://img.shields.io/badge/Protocol-UCI-blue?style=flat-square" alt="Protocol" />
-    <img src="https://img.shields.io/badge/CCRL%20Blitz-2246%20%C2%B1%2055%20Elo-brightgreen?style=flat-square" alt="Rating" />
+    <img src="https://img.shields.io/badge/CCRL%20Blitz-2672%20%C2%B1%2055%20Elo-brightgreen?style=flat-square" alt="Rating" />
     <img src="https://img.shields.io/badge/License-MIT-lightgrey?style=flat-square" alt="License" />
   </p>
 </div>
@@ -14,7 +14,7 @@
 
 ## About the Engine
 
-**Chess v2** is the next-generation upgrade of Chess v1 by Anirudh—rebuilt around a zero-allocation `make`/`unmake` core, Zobrist hashing, a Transposition Table, modern selective search pruning, and expanded positional evaluation. It reaches **~11.9–15.0M NPS** in Perft, searches depth 8 from the starting position in **~275 ms**, and integrates cleanly with any UCI chess GUI.
+**Chess v2** is the classical `int[64]` evolution of Chess v1 by Anirudh—built around a zero-allocation `make`/`unmake` core, Zobrist hashing, a Transposition Table, modern selective search pruning with SEE, and expanded tapered positional evaluation. It integrates cleanly with any UCI chess GUI.
 
 ### How Chess v2 Thinks
 
@@ -22,13 +22,13 @@
    Replaces board copying and move objects with a 1D `int[64]` board, 32-bit bit-packed `int` moves, direct king-square tracking, and incremental 64-bit Zobrist keys for **3-fold repetition detection** and instant move undo.
 
 2. **Transposition Table (`64 MB` Default, Configurable via `Hash`)**
-   Caches searched positions, depth bounds (`EXACT` / `LOWER` / `UPPER`), and best moves—eliminating redundant transposition work and trying cached best moves first.
+   Caches searched positions, depth bounds (`EXACT` / `LOWER` / `UPPER`), and best moves—both in main search and Quiescence—eliminating redundant transposition work and trying cached best moves first.
 
-3. **Modern Selective Search (`PVS` + `NMP` + `LMR` + `Aspiration` + `QS`)**
-   Combines Iterative Deepening, Principal Variation Search, Aspiration Windows, Killer Moves & History Heuristic, Null-Move Pruning, Late Move Reductions, Check Extensions, and Quiescence Search with delta pruning.
+3. **Advanced Selective Search (`PVS` + `SEE` + `LMR` + `Singular` + `ProbCut`)**
+   Combines Iterative Deepening, half-step Aspiration Windows, node/stability time management, SEE-split Good/Bad captures, Countermove + Capture History + History Malus, `improving`-aware Reverse Futility Pruning, Razoring, Futility Pruning, LMP, IIR, ProbCut, logarithmic LMR, upgraded NMP, Singular Extensions / Multi-Cut, and Quiescence Search with SEE + delta pruning.
 
-4. **Expanded Positional Evaluation (`Tapered PeSTO` + Chess Structure)**
-   Blends tuned PeSTO middlegame/endgame piece-square tables with **bishop pair**, **passed/doubled/isolated pawn** scoring, **king pawn-shield & open-file safety**, and **open/7th-rank rook** bonuses.
+4. **Expanded Positional Evaluation (`Tapered PeSTO` + Mobility & Safety)**
+   Blends tuned PeSTO middlegame/endgame piece-square tables with **safe piece mobility**, **knight/bishop outposts**, **bad-bishop penalties**, **connected/backward/passed pawn** structure (including king proximity), **king pawn-shield & attacker-danger zones**, and **side-to-move tempo**.
 
 ---
 
@@ -38,13 +38,13 @@ Tested in a **160-game blitz gauntlet** (`8moves_v3.pgn`, `20s + 0.3s` increment
 
 | Opponent | CCRL Blitz Rating | Chess v2 Score | W / D / L |
 | :--- | :---: | :---: | :---: |
-| **BBC 1.0** | 1862 | **37.0 / 40** (92.5%) | 35 / 4 / 1 |
-| **Blunder 6.1.0** | 2106 | **23.5 / 40** (58.8%) | 21 / 5 / 14 |
-| **Blunder 7.1.0** | 2387 | **14.5 / 40** (36.3%) | 7 / 15 / 18 |
-| **Blunder 7.4.0** | 2520 | **8.5 / 40** (21.3%) | 3 / 11 / 26 |
+| **Blunder 7.1.0** | 2387 | **31.5 / 40** (78.8%) | 30 / 3 / 7 |
+| **Blunder 7.4.0** | 2520 | **29.0 / 40** (72.5%) | 27 / 4 / 9 |
+| **Weiss 0.8** | 2608 | **22.0 / 40** (55.0%) | 21 / 2 / 17 |
+| **Blunder 8.5.5** | 2662 | **22.5 / 40** (56.2%) | 14 / 17 / 9 |
 
-* **Overall Anchored Rating:** **`2,246.1 ± 55.3` CCRL Blitz Elo** (`83.5 / 160`, `52.2%`)
-* **Head-to-Head vs. Chess v1 (50 games, `10s + 0.1s`):** **`48.0 / 50`** (`96.0%`: `46W - 0L - 4D`)
+* **Overall Anchored Rating:** **`2,672.3 ± 54.5` CCRL Blitz Elo** (`105.0 / 160`, `65.6%`)
+* *(Upper-bracket validation test vs. `Weiss 0.10` (`2,847`) planned next before final release tagging.)*
 
 ---
 
@@ -89,8 +89,8 @@ src/
  ├── Move.java               # 32-bit bit-packed move encoding
  ├── MoveGenerator.java      # make/unmake, pseudo-legal generation & attack checks
  ├── TranspositionTable.java # Power-of-2 primitive hash table
- ├── Search.java             # ID, PVS, Aspiration, NMP, LMR, Killers/History & QS
- ├── Evaluator.java          # Tapered PeSTO + pawn, king safety & rook evaluation
+ ├── Search.java             # ID, PVS, SEE, LMR, Singular, ProbCut, pruning & QS
+ ├── Evaluator.java          # Tapered PeSTO + mobility, outposts, pawn & king safety
  └── Perft.java              # Move-generation verifier
 ```
 

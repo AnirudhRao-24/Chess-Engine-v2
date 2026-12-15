@@ -32,6 +32,40 @@ public class Evaluator {
     private static final int SHIELD_FAR_MG = 6;
     private static final int KING_OPEN_FILE_MG = -14;
 
+    private static final int CONNECTED_PAWN_MG = 8;
+    private static final int CONNECTED_PAWN_EG = 10;
+    private static final int BACKWARD_PAWN_MG = -8;
+    private static final int BACKWARD_PAWN_EG = -10;
+    private static final int OUTPOST_KNIGHT_MG = 22;
+    private static final int OUTPOST_KNIGHT_EG = 14;
+    private static final int OUTPOST_BISHOP_MG = 14;
+    private static final int OUTPOST_BISHOP_EG = 8;
+    private static final int BAD_BISHOP_MG = -3;
+    private static final int BAD_BISHOP_EG = -4;
+    private static final int TEMPO_BONUS = 14;
+
+    private static final int MOB_KNIGHT_MG = 4, MOB_KNIGHT_EG = 4;
+    private static final int MOB_BISHOP_MG = 5, MOB_BISHOP_EG = 5;
+    private static final int MOB_ROOK_MG = 2, MOB_ROOK_EG = 4;
+    private static final int MOB_QUEEN_MG = 1, MOB_QUEEN_EG = 2;
+
+    private static final int[] KNIGHT_DR = {-2, -2, -1, -1, 1, 1, 2, 2};
+    private static final int[] KNIGHT_DC = {-1, 1, -2, 2, -2, 2, -1, 1};
+    private static final int[] DIAG_DR = {-1, -1, 1, 1};
+    private static final int[] DIAG_DC = {-1, 1, -1, 1};
+    private static final int[] ORTHO_DR = {-1, 1, 0, 0};
+    private static final int[] ORTHO_DC = {0, 0, -1, 1};
+
+    private static final long FILE_A = 0x0101010101010101L;
+    private static final long FILE_H = 0x8080808080808080L;
+
+    private static final int[] wpCountBuf = new int[8];
+    private static final int[] bpCountBuf = new int[8];
+    private static final int[] wpMaxRowBuf = new int[8];
+    private static final int[] bpMinRowBuf = new int[8];
+    private static final int[] wpMinRowBuf = new int[8];
+    private static final int[] bpMaxRowBuf = new int[8];
+
     // Row 0 = rank 8, row 7 = rank 1 (White perspective). Black mirrors via [7 - r][c].
     private static final int[][] MG_PAWN = {
         {  0,   0,   0,   0,   0,   0,   0,   0},
@@ -191,11 +225,28 @@ public class Evaluator {
 
         int whiteBishops = 0;
         int blackBishops = 0;
+        int wBishopLight = 0, wBishopDark = 0;
+        int bBishopLight = 0, bBishopDark = 0;
+        int wLightPawns = 0, wDarkPawns = 0;
+        int bLightPawns = 0, bDarkPawns = 0;
 
-        int[] wpCount = new int[8];
-        int[] bpCount = new int[8];
-        int[] wpMaxRow = {-1, -1, -1, -1, -1, -1, -1, -1};
-        int[] bpMinRow = {8, 8, 8, 8, 8, 8, 8, 8};
+        int[] wpCount = wpCountBuf;
+        int[] bpCount = bpCountBuf;
+        int[] wpMaxRow = wpMaxRowBuf;
+        int[] bpMinRow = bpMinRowBuf;
+        int[] wpMinRow = wpMinRowBuf;
+        int[] bpMaxRow = bpMaxRowBuf;
+        for (int i = 0; i < 8; i++) {
+            wpCount[i] = 0;
+            bpCount[i] = 0;
+            wpMaxRow[i] = -1;
+            bpMinRow[i] = 8;
+            wpMinRow[i] = 8;
+            bpMaxRow[i] = -1;
+        }
+
+        long wpBB = 0L;
+        long bpBB = 0L;
 
         for (int sq = 0; sq < 64; sq++) {
             int piece = board.squares[sq];
@@ -209,27 +260,39 @@ public class Evaluator {
             int tableRow = (piece > 0) ? r : (7 - r);
             int mg = MG_VALUE[type] + MG_TABLES[type][tableRow][c];
             int eg = EG_VALUE[type] + EG_TABLES[type][tableRow][c];
+            boolean lightSq = ((r + c) & 1) == 0;
 
             if (piece > 0) {
                 mgWhite += mg;
                 egWhite += eg;
                 if (type == Board.WP) {
+                    wpBB |= (1L << sq);
                     wpCount[c]++;
                     if (r > wpMaxRow[c]) wpMaxRow[c] = r;
+                    if (r < wpMinRow[c]) wpMinRow[c] = r;
+                    if (lightSq) wLightPawns++; else wDarkPawns++;
                 } else if (type == Board.WB) {
                     whiteBishops++;
+                    if (lightSq) wBishopLight++; else wBishopDark++;
                 }
             } else {
                 mgWhite -= mg;
                 egWhite -= eg;
                 if (type == Board.WP) {
+                    bpBB |= (1L << sq);
                     bpCount[c]++;
                     if (r < bpMinRow[c]) bpMinRow[c] = r;
+                    if (r > bpMaxRow[c]) bpMaxRow[c] = r;
+                    if (lightSq) bLightPawns++; else bDarkPawns++;
                 } else if (type == Board.WB) {
                     blackBishops++;
+                    if (lightSq) bBishopLight++; else bBishopDark++;
                 }
             }
         }
+
+        long wpAtkBB = ((wpBB & ~FILE_A) >>> 9) | ((wpBB & ~FILE_H) >>> 7);
+        long bpAtkBB = ((bpBB & ~FILE_A) << 7) | ((bpBB & ~FILE_H) << 9);
 
         if (whiteBishops >= 2) {
             mgWhite += BISHOP_PAIR_MG;
@@ -239,6 +302,10 @@ public class Evaluator {
             mgWhite -= BISHOP_PAIR_MG;
             egWhite -= BISHOP_PAIR_EG;
         }
+        mgWhite += wBishopLight * wLightPawns * BAD_BISHOP_MG + wBishopDark * wDarkPawns * BAD_BISHOP_MG;
+        egWhite += wBishopLight * wLightPawns * BAD_BISHOP_EG + wBishopDark * wDarkPawns * BAD_BISHOP_EG;
+        mgWhite -= bBishopLight * bLightPawns * BAD_BISHOP_MG + bBishopDark * bDarkPawns * BAD_BISHOP_MG;
+        egWhite -= bBishopLight * bLightPawns * BAD_BISHOP_EG + bBishopDark * bDarkPawns * BAD_BISHOP_EG;
 
         // Doubled and isolated pawns
         for (int c = 0; c < 8; c++) {
@@ -261,65 +328,267 @@ public class Evaluator {
             }
         }
 
-        // Passed pawns and rook file/7th-rank bonuses
+        int wkSq = board.kingSq[1];
+        int bkSq = board.kingSq[0];
+        int wkR = wkSq >>> 3, wkC = wkSq & 7;
+        int bkR = bkSq >>> 3, bkC = bkSq & 7;
+
+        int wAttackers = 0, wAttackWeight = 0;
+        int bAttackers = 0, bAttackWeight = 0;
+
+        // Positional terms: pawn structure, outposts, mobility, rook files, king zone pressure
         for (int sq = 0; sq < 64; sq++) {
             int piece = board.squares[sq];
             if (piece == Board.EMPTY) continue;
 
             int r = sq >>> 3;
             int c = sq & 7;
+            long sqBit = 1L << sq;
+
             if (piece == Board.WP) {
+                boolean phalanx = (c > 0 && board.squares[sq - 1] == Board.WP) || (c < 7 && board.squares[sq + 1] == Board.WP);
+                boolean defended = (wpAtkBB & sqBit) != 0L;
+                if (phalanx || defended) {
+                    mgWhite += CONNECTED_PAWN_MG;
+                    egWhite += CONNECTED_PAWN_EG;
+                } else {
+                    boolean isolated = (c == 0 || wpCount[c - 1] == 0) && (c == 7 || wpCount[c + 1] == 0);
+                    if (!isolated) {
+                        boolean adjBehind = (c > 0 && wpMaxRow[c - 1] >= r) || (c < 7 && wpMaxRow[c + 1] >= r);
+                        if (!adjBehind && r > 0 && ((bpAtkBB & (1L << (sq - 8))) != 0L)) {
+                            mgWhite += BACKWARD_PAWN_MG;
+                            egWhite += BACKWARD_PAWN_EG;
+                        }
+                    }
+                }
                 if (isPassedWhite(r, c, bpMinRow)) {
                     int rank = 7 - r;
                     mgWhite += PASSED_MG[rank];
                     egWhite += PASSED_EG[rank];
+                    if (rank >= 4) {
+                        int stopSq = sq - 8;
+                        if (board.squares[stopSq] == Board.EMPTY) {
+                            egWhite += rank * 3;
+                        }
+                        if (wkSq >= 0 && bkSq >= 0) {
+                            int stopR = r - 1;
+                            int wDist = Math.max(Math.abs(wkR - stopR), Math.abs(wkC - c));
+                            int bDist = Math.max(Math.abs(bkR - stopR), Math.abs(bkC - c));
+                            egWhite += bDist * 5 - wDist * 4;
+                        }
+                    }
                 }
             } else if (piece == Board.BP) {
+                boolean phalanx = (c > 0 && board.squares[sq - 1] == Board.BP) || (c < 7 && board.squares[sq + 1] == Board.BP);
+                boolean defended = (bpAtkBB & sqBit) != 0L;
+                if (phalanx || defended) {
+                    mgWhite -= CONNECTED_PAWN_MG;
+                    egWhite -= CONNECTED_PAWN_EG;
+                } else {
+                    boolean isolated = (c == 0 || bpCount[c - 1] == 0) && (c == 7 || bpCount[c + 1] == 0);
+                    if (!isolated) {
+                        boolean adjBehind = (c > 0 && bpMinRow[c - 1] <= r) || (c < 7 && bpMinRow[c + 1] <= r);
+                        if (!adjBehind && r < 7 && ((wpAtkBB & (1L << (sq + 8))) != 0L)) {
+                            mgWhite -= BACKWARD_PAWN_MG;
+                            egWhite -= BACKWARD_PAWN_EG;
+                        }
+                    }
+                }
                 if (isPassedBlack(r, c, wpMaxRow)) {
                     int rank = r;
                     mgWhite -= PASSED_MG[rank];
                     egWhite -= PASSED_EG[rank];
-                }
-            } else if (piece == Board.WR) {
-                if (wpCount[c] == 0) {
-                    if (bpCount[c] == 0) {
-                        mgWhite += ROOK_OPEN_MG;
-                        egWhite += ROOK_OPEN_EG;
-                    } else {
-                        mgWhite += ROOK_SEMIOPEN_MG;
-                        egWhite += ROOK_SEMIOPEN_EG;
+                    if (rank >= 4) {
+                        int stopSq = sq + 8;
+                        if (board.squares[stopSq] == Board.EMPTY) {
+                            egWhite -= rank * 3;
+                        }
+                        if (wkSq >= 0 && bkSq >= 0) {
+                            int stopR = r + 1;
+                            int bDist = Math.max(Math.abs(bkR - stopR), Math.abs(bkC - c));
+                            int wDist = Math.max(Math.abs(wkR - stopR), Math.abs(wkC - c));
+                            egWhite -= wDist * 5 - bDist * 4;
+                        }
                     }
                 }
-                if (r == 1) {
-                    mgWhite += ROOK_7TH_MG;
-                    egWhite += ROOK_7TH_EG;
+            } else if (piece == Board.WN) {
+                if (r >= 2 && r <= 4 && (wpAtkBB & sqBit) != 0L && isWhiteOutpostSafe(r, c, bpMinRow)) {
+                    mgWhite += OUTPOST_KNIGHT_MG;
+                    egWhite += OUTPOST_KNIGHT_EG;
                 }
-            } else if (piece == Board.BR) {
-                if (bpCount[c] == 0) {
+                int mob = 0;
+                boolean kingHit = false;
+                for (int k = 0; k < 8; k++) {
+                    int nr = r + KNIGHT_DR[k], nc = c + KNIGHT_DC[k];
+                    if ((nr & ~7) == 0 && (nc & ~7) == 0) {
+                        int dst = (nr << 3) | nc;
+                        if (board.squares[dst] <= 0 && (bpAtkBB & (1L << dst)) == 0L) {
+                            mob++;
+                        }
+                        if (bkSq >= 0 && Math.abs(nr - bkR) <= 1 && Math.abs(nc - bkC) <= 1) {
+                            kingHit = true;
+                        }
+                    }
+                }
+                mgWhite += (mob - 4) * MOB_KNIGHT_MG;
+                egWhite += (mob - 4) * MOB_KNIGHT_EG;
+                if (kingHit) { wAttackers++; wAttackWeight += 2; }
+            } else if (piece == Board.BN) {
+                if (r >= 3 && r <= 5 && (bpAtkBB & sqBit) != 0L && isBlackOutpostSafe(r, c, wpMaxRow)) {
+                    mgWhite -= OUTPOST_KNIGHT_MG;
+                    egWhite -= OUTPOST_KNIGHT_EG;
+                }
+                int mob = 0;
+                boolean kingHit = false;
+                for (int k = 0; k < 8; k++) {
+                    int nr = r + KNIGHT_DR[k], nc = c + KNIGHT_DC[k];
+                    if ((nr & ~7) == 0 && (nc & ~7) == 0) {
+                        int dst = (nr << 3) | nc;
+                        if (board.squares[dst] >= 0 && (wpAtkBB & (1L << dst)) == 0L) {
+                            mob++;
+                        }
+                        if (wkSq >= 0 && Math.abs(nr - wkR) <= 1 && Math.abs(nc - wkC) <= 1) {
+                            kingHit = true;
+                        }
+                    }
+                }
+                mgWhite -= (mob - 4) * MOB_KNIGHT_MG;
+                egWhite -= (mob - 4) * MOB_KNIGHT_EG;
+                if (kingHit) { bAttackers++; bAttackWeight += 2; }
+            } else if (piece == Board.WB || piece == Board.WR || piece == Board.WQ) {
+                if (piece == Board.WB && r >= 2 && r <= 4 && (wpAtkBB & sqBit) != 0L && isWhiteOutpostSafe(r, c, bpMinRow)) {
+                    mgWhite += OUTPOST_BISHOP_MG;
+                    egWhite += OUTPOST_BISHOP_EG;
+                }
+                if (piece == Board.WR) {
                     if (wpCount[c] == 0) {
-                        mgWhite -= ROOK_OPEN_MG;
-                        egWhite -= ROOK_OPEN_EG;
-                    } else {
-                        mgWhite -= ROOK_SEMIOPEN_MG;
-                        egWhite -= ROOK_SEMIOPEN_EG;
+                        if (bpCount[c] == 0) { mgWhite += ROOK_OPEN_MG; egWhite += ROOK_OPEN_EG; }
+                        else { mgWhite += ROOK_SEMIOPEN_MG; egWhite += ROOK_SEMIOPEN_EG; }
+                    }
+                    if (r == 1) { mgWhite += ROOK_7TH_MG; egWhite += ROOK_7TH_EG; }
+                }
+                int mob = 0;
+                int kHits = 0;
+                if (piece != Board.WR) {
+                    for (int dir = 0; dir < 4; dir++) {
+                        int dr = DIAG_DR[dir], dc = DIAG_DC[dir];
+                        int cr = r + dr, cc = c + dc;
+                        while ((cr & ~7) == 0 && (cc & ~7) == 0) {
+                            int dst = (cr << 3) | cc;
+                            int p = board.squares[dst];
+                            if (p <= 0 && (bpAtkBB & (1L << dst)) == 0L) mob++;
+                            if (bkSq >= 0 && Math.abs(cr - bkR) <= 1 && Math.abs(cc - bkC) <= 1) kHits++;
+                            if (p != Board.EMPTY) break;
+                            cr += dr; cc += dc;
+                        }
                     }
                 }
-                if (r == 6) {
-                    mgWhite -= ROOK_7TH_MG;
-                    egWhite -= ROOK_7TH_EG;
+                if (piece != Board.WB) {
+                    for (int dir = 0; dir < 4; dir++) {
+                        int dr = ORTHO_DR[dir], dc = ORTHO_DC[dir];
+                        int cr = r + dr, cc = c + dc;
+                        while ((cr & ~7) == 0 && (cc & ~7) == 0) {
+                            int dst = (cr << 3) | cc;
+                            int p = board.squares[dst];
+                            if (p <= 0 && (bpAtkBB & (1L << dst)) == 0L) mob++;
+                            if (bkSq >= 0 && Math.abs(cr - bkR) <= 1 && Math.abs(cc - bkC) <= 1) kHits++;
+                            if (p != Board.EMPTY) break;
+                            cr += dr; cc += dc;
+                        }
+                    }
+                }
+                if (piece == Board.WB) {
+                    mgWhite += (mob - 6) * MOB_BISHOP_MG; egWhite += (mob - 6) * MOB_BISHOP_EG;
+                    if (kHits > 0) { wAttackers++; wAttackWeight += 2; }
+                } else if (piece == Board.WR) {
+                    mgWhite += (mob - 7) * MOB_ROOK_MG; egWhite += (mob - 7) * MOB_ROOK_EG;
+                    if (kHits > 0) { wAttackers++; wAttackWeight += 3; }
+                } else {
+                    mgWhite += (mob - 14) * MOB_QUEEN_MG; egWhite += (mob - 14) * MOB_QUEEN_EG;
+                    if (kHits > 0) { wAttackers++; wAttackWeight += 5; }
+                }
+            } else if (piece == Board.BB || piece == Board.BR || piece == Board.BQ) {
+                if (piece == Board.BB && r >= 3 && r <= 5 && (bpAtkBB & sqBit) != 0L && isBlackOutpostSafe(r, c, wpMaxRow)) {
+                    mgWhite -= OUTPOST_BISHOP_MG;
+                    egWhite -= OUTPOST_BISHOP_EG;
+                }
+                if (piece == Board.BR) {
+                    if (bpCount[c] == 0) {
+                        if (wpCount[c] == 0) { mgWhite -= ROOK_OPEN_MG; egWhite -= ROOK_OPEN_EG; }
+                        else { mgWhite -= ROOK_SEMIOPEN_MG; egWhite -= ROOK_SEMIOPEN_EG; }
+                    }
+                    if (r == 6) { mgWhite -= ROOK_7TH_MG; egWhite -= ROOK_7TH_EG; }
+                }
+                int mob = 0;
+                int kHits = 0;
+                if (piece != Board.BR) {
+                    for (int dir = 0; dir < 4; dir++) {
+                        int dr = DIAG_DR[dir], dc = DIAG_DC[dir];
+                        int cr = r + dr, cc = c + dc;
+                        while ((cr & ~7) == 0 && (cc & ~7) == 0) {
+                            int dst = (cr << 3) | cc;
+                            int p = board.squares[dst];
+                            if (p >= 0 && (wpAtkBB & (1L << dst)) == 0L) mob++;
+                            if (wkSq >= 0 && Math.abs(cr - wkR) <= 1 && Math.abs(cc - wkC) <= 1) kHits++;
+                            if (p != Board.EMPTY) break;
+                            cr += dr; cc += dc;
+                        }
+                    }
+                }
+                if (piece != Board.BB) {
+                    for (int dir = 0; dir < 4; dir++) {
+                        int dr = ORTHO_DR[dir], dc = ORTHO_DC[dir];
+                        int cr = r + dr, cc = c + dc;
+                        while ((cr & ~7) == 0 && (cc & ~7) == 0) {
+                            int dst = (cr << 3) | cc;
+                            int p = board.squares[dst];
+                            if (p >= 0 && (wpAtkBB & (1L << dst)) == 0L) mob++;
+                            if (wkSq >= 0 && Math.abs(cr - wkR) <= 1 && Math.abs(cc - wkC) <= 1) kHits++;
+                            if (p != Board.EMPTY) break;
+                            cr += dr; cc += dc;
+                        }
+                    }
+                }
+                if (piece == Board.BB) {
+                    mgWhite -= (mob - 6) * MOB_BISHOP_MG; egWhite -= (mob - 6) * MOB_BISHOP_EG;
+                    if (kHits > 0) { bAttackers++; bAttackWeight += 2; }
+                } else if (piece == Board.BR) {
+                    mgWhite -= (mob - 7) * MOB_ROOK_MG; egWhite -= (mob - 7) * MOB_ROOK_EG;
+                    if (kHits > 0) { bAttackers++; bAttackWeight += 3; }
+                } else {
+                    mgWhite -= (mob - 14) * MOB_QUEEN_MG; egWhite -= (mob - 14) * MOB_QUEEN_EG;
+                    if (kHits > 0) { bAttackers++; bAttackWeight += 5; }
                 }
             }
         }
 
-        // King pawn-shield & open file safety (middlegame)
-        mgWhite += evalKingSafety(board, board.kingSq[1], true, wpCount);
-        mgWhite -= evalKingSafety(board, board.kingSq[0], false, bpCount);
+        // King pawn-shield, open file, and attacker danger (middlegame)
+        mgWhite += evalKingSafety(board, wkSq, true, wpCount);
+        mgWhite -= evalKingSafety(board, bkSq, false, bpCount);
+        if (wAttackers >= 2) {
+            mgWhite += Math.min(250, (wAttackWeight * wAttackWeight) * 2);
+        }
+        if (bAttackers >= 2) {
+            mgWhite -= Math.min(250, (bAttackWeight * bAttackWeight) * 2);
+        }
 
         int mgPhase = Math.min(phase, MAX_PHASE);
         int egPhase = MAX_PHASE - mgPhase;
         int whiteScore = (mgWhite * mgPhase + egWhite * egPhase) / MAX_PHASE;
 
-        return board.whiteToMove ? whiteScore : -whiteScore;
+        return (board.whiteToMove ? whiteScore : -whiteScore) + TEMPO_BONUS;
+    }
+
+    private static boolean isWhiteOutpostSafe(int r, int c, int[] bpMinRow) {
+        if (c > 0 && bpMinRow[c - 1] < r) return false;
+        if (c < 7 && bpMinRow[c + 1] < r) return false;
+        return true;
+    }
+
+    private static boolean isBlackOutpostSafe(int r, int c, int[] wpMaxRow) {
+        if (c > 0 && wpMaxRow[c - 1] > r) return false;
+        if (c < 7 && wpMaxRow[c + 1] > r) return false;
+        return true;
     }
 
     private static boolean isPassedWhite(int r, int c, int[] bpMinRow) {
