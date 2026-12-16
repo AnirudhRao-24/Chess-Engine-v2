@@ -1,11 +1,11 @@
 <div align="center">
   <img src="assets/logo.png" alt="Chess v2 Logo" width="140" />
   <h1>Chess v2</h1>
-  <p><strong>A fast, zero-allocation Java UCI chess engine — rated ~2,672 CCRL Blitz Elo (+426 Elo over initial v2 / +1,205 over v1).</strong></p>
+  <p><strong>A fast, zero-allocation Java UCI chess engine — rated ~2,647 CCRL Blitz Elo (+401 Elo over initial v2 / +1,180 over v1).</strong></p>
   <p>
     <img src="https://img.shields.io/badge/Language-Java%2017%2B-orange?style=flat-square" alt="Language" />
     <img src="https://img.shields.io/badge/Protocol-UCI-blue?style=flat-square" alt="Protocol" />
-    <img src="https://img.shields.io/badge/CCRL%20Blitz-2672%20%C2%B1%2055%20Elo-brightgreen?style=flat-square" alt="Rating" />
+    <img src="https://img.shields.io/badge/CCRL%20Blitz-2647%20%C2%B1%2041%20Elo-brightgreen?style=flat-square" alt="Rating" />
     <img src="https://img.shields.io/badge/License-MIT-lightgrey?style=flat-square" alt="License" />
   </p>
 </div>
@@ -34,17 +34,18 @@
 
 ## Verified Playing Strength
 
-Tested in a **160-game blitz gauntlet** (`8moves_v3.pgn`, `20s + 0.3s` increment via `fastchess` and `Ordo`) against calibrated CCRL Blitz engines—with **0 crashes, 0 timeouts, and 0 illegal moves**:
+Tested across **280 blitz games** (`8moves_v3.pgn`, `20s + 0.3s` increment via `fastchess` and `Ordo`) against calibrated CCRL Blitz engines spanning `2,387–2,847` Elo—with **0 crashes, 0 timeouts, and 0 illegal moves**:
 
 | Opponent | CCRL Blitz Rating | Chess v2 Score | W / D / L |
 | :--- | :---: | :---: | :---: |
 | **Blunder 7.1.0** | 2387 | **31.5 / 40** (78.8%) | 30 / 3 / 7 |
 | **Blunder 7.4.0** | 2520 | **29.0 / 40** (72.5%) | 27 / 4 / 9 |
-| **Weiss 0.8** | 2608 | **22.0 / 40** (55.0%) | 21 / 2 / 17 |
-| **Blunder 8.5.5** | 2662 | **22.5 / 40** (56.2%) | 14 / 17 / 9 |
+| **Weiss 0.8** | 2608 | **41.5 / 80** (51.9%) | 36 / 11 / 33 |
+| **Blunder 8.5.5** | 2662 | **39.5 / 80** (49.4%) | 27 / 25 / 28 |
+| **Weiss 0.10** | 2847 | **10.5 / 40** (26.2%) | 6 / 9 / 25 |
 
-* **Overall Anchored Rating:** **`2,672.3 ± 54.5` CCRL Blitz Elo** (`105.0 / 160`, `65.6%`)
-* *(Upper-bracket validation test vs. `Weiss 0.10` (`2,847`) planned next before final release tagging.)*
+* **Combined Anchored Rating (280 games):** **`2,647.3 ± 41.4` CCRL Blitz Elo** (`152.0 / 280`, `54.3%`)
+* **Strict Upper-Bracket Rating (120 games vs. 2608 / 2662 / 2847 only):** **`2,618.4 ± 59.0` CCRL Blitz Elo** (`47.0 / 120`, `39.2%`)
 
 ---
 
